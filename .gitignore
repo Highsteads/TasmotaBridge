@@ -10,6 +10,7 @@ Contents/Packages/
 **/Contents/Packages/
 *.zip
 CLAUDE.md
+AGENTS.md
 
 # Test runner artefacts
 .pytest_cache/
