@@ -28,6 +28,7 @@ A feature release, found by comparing this plugin with Home Assistant's Tasmota 
 - A device that is disabled or deleted is no longer listened for.
 - A light run as separate channels with `SetOption68 1` becomes one dimmer per channel, with no colour picker that would never change.
 - The plugin no longer rewrites a device's settings each time the device announces itself, when nothing has changed.
+- If a board's layout changes after its light devices were made, for example a relay is added, the plugin leaves each light as it is rather than turning it into a different part, and says once in the Event Log which device to delete and make again.
 
 All of these were built from Tasmota's documents and have not yet been tried on a real light, a board with a light and relays, or a device with a changed layout or changed words.
 
