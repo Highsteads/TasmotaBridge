@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 # -*- coding: utf-8 -*-
 # Filename:    test_review_followups.py
-# Description: 0.8.1 - what the independent review of the first 0.8.1 commit
+# Description: 0.9.0 - what the independent review of the first 0.9.0 commit
 #              (364bac0) found: an unlinked colour-and-white light read as
 #              white whenever its white was up; a SetOption4 1 POWER reply
 #              (JSON) read as off; a new topic was not followed with

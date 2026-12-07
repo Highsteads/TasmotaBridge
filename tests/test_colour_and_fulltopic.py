@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 # -*- coding: utf-8 -*-
 # Filename:    test_colour_and_fulltopic.py
-# Description: 0.8.1 - the two faults a first user would hit, found by the
+# Description: 0.9.0 - the two faults a first user would hit, found by the
 #              07-Dec-2026 competitor review: Indigo's own colour controls did
 #              nothing on a Tasmota light, and a device with its own FullTopic
 #              or prefixes was never heard and could never be switched.
@@ -237,7 +237,7 @@ def test_a_split_light_keeps_its_white_when_the_colour_changes(plugin_mod):
 
 
 def test_set_color_levels_reaches_the_light(plugin_mod, make):
-    """Before 0.8.1 actionControlDevice had no SetColorLevels branch: the
+    """Before 0.9.0 actionControlDevice had no SetColorLevels branch: the
     picker sent nothing at all."""
     light = Dev("tasmotaLight", lightSubtype="5", SupportsColor=True, SupportsRGB=True,
                 SupportsWhite=True, SupportsWhiteTemperature=True)
@@ -309,7 +309,7 @@ def test_hsbcolor_state_no_longer_gets_the_hex_colour(make):
 
 
 def test_a_light_without_colour_states_is_not_sent_any(make):
-    """A light made before 0.8.1 has no native colour states until its props
+    """A light made before 0.9.0 has no native colour states until its props
     are refreshed; writing them would be refused, so they are skipped."""
     light = Dev("tasmotaLight", lightSubtype="5")
     p = make([light])
@@ -380,7 +380,7 @@ def test_topic_bases(plugin_mod, ft, tp, expected):
 
 
 def test_old_devices_keep_the_default_layout(plugin_mod):
-    """A device made before 0.8.1 has no fullTopic or topicPrefixes prop."""
+    """A device made before 0.9.0 has no fullTopic or topicPrefixes prop."""
     bases = plugin_mod.device_topic_bases({"topic": "tasmota_000001", "address": "AABBCC000001-2"})
     assert bases == {"cmnd": "cmnd/tasmota_000001/", "stat": "stat/tasmota_000001/",
                      "tele": "tele/tasmota_000001/"}
@@ -394,7 +394,7 @@ def _custom(type_id="tasmotaRelay", address="AABBCC000001", topic="tasmota_49A3B
 
 
 def test_commands_go_to_the_devices_own_command_topic(plugin_mod, make):
-    """Before 0.8.1 every command went to cmnd/<topic>/, so this device
+    """Before 0.9.0 every command went to cmnd/<topic>/, so this device
     could never be switched."""
     relay = _custom()
     p = make([relay])
@@ -405,7 +405,7 @@ def test_commands_go_to_the_devices_own_command_topic(plugin_mod, make):
 
 
 def test_reports_on_the_devices_own_topics_are_read(make):
-    """Before 0.8.1 only tele/... and stat/... were read, so this device
+    """Before 0.9.0 only tele/... and stat/... were read, so this device
     never updated in Indigo."""
     relay = _custom()
     p = make([relay])

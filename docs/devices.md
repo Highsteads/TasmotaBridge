@@ -94,7 +94,7 @@ Indigo's colour states, `redLevel`, `greenLevel`, `blueLevel`, `whiteLevel` and 
 
 **A light run as separate channels** with `SetOption68 1` becomes one Indigo dimmer per channel, named with the device's name followed by **- Channel 2**, **- Channel 3** and so on. Tasmota reports such a light channel by channel, with no colour, so the plugin offers no colour picker for it.
 
-**A light on a board that also has relays** is switched on its own channel, and each relay becomes a Tasmota Relay named with the device's name followed by **- Relay 1**, **- Relay 2** and so on. Before 0.8.1 the light was switched on the first channel, which on such a board belonged to a relay. A light made by an older version moves to its own channel the next time the device announces itself, but its relays and a split light's white half are only made when the plugin first finds the device, so delete the light and let the plugin make it again to get them.
+**A light on a board that also has relays** is switched on its own channel, and each relay becomes a Tasmota Relay named with the device's name followed by **- Relay 1**, **- Relay 2** and so on. Before 0.9.0 the light was switched on the first channel, which on such a board belonged to a relay. A light made by an older version moves to its own channel the next time the device announces itself, but its relays and a split light's white half are only made when the plugin first finds the device, so delete the light and let the plugin make it again to get them.
 
 The **Set HSB Color** and **Set Colour Temperature** actions on the [Actions and triggers](actions-and-triggers.md) page still work too.
 

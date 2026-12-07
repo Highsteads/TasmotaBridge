@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 # -*- coding: utf-8 -*-
 # Filename:    test_power_layout_and_texts.py
-# Description: 0.8.1, second change - four faults left after the first:
+# Description: 0.9.0, second change - four faults left after the first:
 #              a device's own words for on and off (StateText) and for online
 #              and offline (its LWT) were not read; a light sharing a board
 #              with a relay sent plain POWER (the relay's) and a split light's

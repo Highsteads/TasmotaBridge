@@ -7,9 +7,9 @@ nav_order: 10
 
 The newest version is at the top.
 
-## 0.8.1 — 7 December 2026
+## 0.9.0 — 7 December 2026
 
-Two things a first user would have hit straight away, both found by comparing this plugin with Home Assistant's Tasmota support.
+A feature release, found by comparing this plugin with Home Assistant's Tasmota support: full colour control for lights, devices with their own topic layout, and boards that carry a light and relays together.
 
 - **Indigo's own colour controls work on a Tasmota light.** The light told Indigo it could show colour, but picking one did nothing. Now a colour, a shade of white and a white level each reach the light, and the colour picker shows the colour the light reports back. Indigo is told exactly what each kind of light can do, including the range of whites it offers, so it shows the right controls.
 - **A device with its own Full Topic or prefixes works.** The plugin used to assume Tasmota's usual layout, so such a device was never heard and could not be switched. Now it reads the layout each device announces and follows it, and follows a new one when the device restarts.

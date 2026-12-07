@@ -2,7 +2,7 @@
 
 **Brings your Tasmota plugs, switches, lights and sensors into Indigo, through your own MQTT broker.**
 
-**Version:** 0.8.1 | **Author:** CliveS & Claude | **Needs:** Indigo 2025.2 or later, and an MQTT broker on your network
+**Version:** 0.9.0 | **Author:** CliveS & Claude | **Needs:** Indigo 2025.2 or later, and an MQTT broker on your network
 
 **[Read the full guide](https://highsteads.github.io/TasmotaBridge/)** — setting up, what everything means, and what to do when something goes wrong.
 
@@ -55,7 +55,7 @@ The [full guide](https://highsteads.github.io/TasmotaBridge/) goes through each 
 
 ## What's new
 
-**v0.8.1** — Indigo's own colour controls now set a Tasmota light's colour and shade of white, and the colour picker shows the colour the light reports. A device whose **Full Topic** or prefixes have been changed now works, where before it was never heard and could not be switched. A light on a board with relays is switched on its own channel, a split colour-and-white light becomes two devices, and a device's own words for on, off, online and offline are understood. Replies in `SetOption4` and `SetOption90` form are read, and a light run as separate channels becomes one dimmer per channel. All of it was built from Tasmota's documents and has not yet been tried on a real device.
+**v0.9.0** — Indigo's own colour controls now set a Tasmota light's colour and shade of white, and the colour picker shows the colour the light reports. A device whose **Full Topic** or prefixes have been changed now works, where before it was never heard and could not be switched. A light on a board with relays is switched on its own channel, a split colour-and-white light becomes two devices, and a device's own words for on, off, online and offline are understood. Replies in `SetOption4` and `SetOption90` form are read, and a light run as separate channels becomes one dimmer per channel. All of it was built from Tasmota's documents and has not yet been tried on a real device.
 
 **v0.8.0** — Button presses, **Request Status Update**, the colour mode of a light and every **Log Level** choice now work, a change to any broker setting reconnects straight away, and each kind of ESP32 chip gets its own firmware. A setting that never did anything has gone.
 

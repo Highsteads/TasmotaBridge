@@ -4,10 +4,10 @@
 # Description: Indigo bridge for Tasmota MQTT devices (Sonoff, Athom, ESP-based).
 #              Auto-discovery via tasmota/discovery/<MAC>/{config,sensors}.
 # Author:      CliveS & Claude Opus 5.5
-# Date:        07-12-2026 23:52
-# Version:     0.8.1
+# Date:        07-12-2026 23:59
+# Version:     0.9.0
 #
-# v0.8.1 (07-12-2026): Indigo's colour controls drive a Tasmota light, its
+# v0.9.0 (07-12-2026): Indigo's colour controls drive a Tasmota light, its
 # colour shows in the picker, and every topic is built from the FullTopic and
 # prefixes the device announces. The device's own words for on/off (StateText)
 # and online/offline (LWT) are read; a light takes its own POWER channel from
@@ -85,7 +85,7 @@ import paho.mqtt.client as mqtt
 # ============================================================
 
 PLUGIN_ID       = "com.clives.indigoplugin.tasmotabridge"
-PLUGIN_VERSION  = "0.8.1"
+PLUGIN_VERSION  = "0.9.0"
 
 
 def _as_int(value, default):
@@ -421,7 +421,7 @@ def light_layout(config):
     plain dimmer, because Tasmota then reports each one as POWERn and
     Channeln with no HSBColor (ResponseLightState), so a colour picker on it
     would never follow the light. Without an "rl" light entry (older
-    firmware) the light is taken to be on channel 1, as before 0.8.1."""
+    firmware) the light is taken to be on channel 1, as before 0.9.0."""
     config  = config or {}
     subtype = _as_int(config.get("lt_st"), 0)
     if subtype <= 0:
@@ -606,7 +606,7 @@ def topic_props(config):
 
 def device_topic_bases(props):
     """{"cmnd", "stat", "tele"} topic bases for a device, from its props.
-    A device made before 0.8.1 has no fullTopic prop and gets the defaults,
+    A device made before 0.9.0 has no fullTopic prop and gets the defaults,
     which is what it always used."""
     props    = props or {}
     prefixes = topic_prefixes(props.get("topicPrefixes"))
@@ -978,7 +978,7 @@ class Plugin(indigo.PluginBase):
         that owns it, so a message is routed to the device that sent it
         whatever its FullTopic. Each route holds (bare MAC, topic name): a
         device with a MAC is found by it, one without (made by hand with only
-        a topic) by its topic. Before 0.8.1's second change a device with no
+        a topic) by its topic. Before 0.9.0 a device with no
         MAC was left to the default-layout reading and never heard on any
         other layout."""
         routes = {}
@@ -1088,7 +1088,7 @@ class Plugin(indigo.PluginBase):
         # Not a known device's topic: read it as Tasmota's default layout,
         # <prefix>/<topic>/<kind>. Tasmota lets a Topic hold "/" (MakeValidMqtt
         # only replaces "+", "#" and spaces), so the topic is every level
-        # between the prefix and the last one. Before 0.8.1 only the second
+        # between the prefix and the last one. Before 0.9.0 only the second
         # level was taken, so "tele/kitchen/plug/STATE" was read as a device
         # called "kitchen" sending "plug".
         if len(parts) >= 3 and parts[0] in (PREFIX_TELE, PREFIX_STAT) and parts[-1]:
@@ -1126,7 +1126,7 @@ class Plugin(indigo.PluginBase):
 
         # A device Indigo already has is refreshed whatever the auto-create
         # setting (a new topic or layout is followed); only making a new one
-        # needs it. Before 0.8.1's second change the refresh sat behind it.
+        # needs it. Before 0.9.0 the refresh sat behind it.
         if "config" in entry:
             self._auto_create_or_update_device(mac)
 
@@ -1236,7 +1236,7 @@ class Plugin(indigo.PluginBase):
         half of a split one) keeps the bare MAC; the white half of a split
         light and every plain relay get MAC-N, N being their POWER channel.
 
-        Before 0.8.1's second change a light was always made on channel 1 and
+        Before 0.9.0 a light was always made on channel 1 and
         sent plain POWER, which on a board with a relay before it switched
         the relay; the relay itself was never made, and a split light's white
         half had no device, so its POWER2 landed on the light's own on/off."""
@@ -1339,7 +1339,7 @@ class Plugin(indigo.PluginBase):
         from, and a light's colour props. Keeps subModel (the line shown in
         the device list) in sync too.
 
-        Before 0.8.1 the topic was never refreshed, so a device whose Topic was
+        Before 0.9.0 the topic was never refreshed, so a device whose Topic was
         changed on the device itself stopped working in Indigo; and a light
         made by an older version never got the colour props it needed."""
         props = dict(dev.pluginProps)
@@ -1421,7 +1421,7 @@ class Plugin(indigo.PluginBase):
                 channel = int(suffix)
             # With SetOption4 1 this topic first carries the JSON reply,
             # {"POWER":"ON"}, then (unless SetOption90 1) the plain word
-            # (mqtt.ino MqttPublishPowerState). Before 0.8.1 the JSON read as
+            # (mqtt.ino MqttPublishPowerState). Before 0.9.0 the JSON read as
             # off, and with SetOption90 1 nothing else followed to correct it.
             if payload.lstrip().startswith("{"):
                 try:
@@ -1434,7 +1434,7 @@ class Plugin(indigo.PluginBase):
                 return
             dev = self._sibling_for_channel(primary, channel)
             if dev:
-                # In the device's own words (StateText): before 0.8.1's
+                # In the device's own words (StateText): before 0.9.0's
                 # second change anything but "ON" read as off.
                 on = power_state(payload, dev.pluginProps)
                 if on is None:
@@ -1494,7 +1494,7 @@ class Plugin(indigo.PluginBase):
     def _primary_device(self, mac=None, topic_name=None):
         """The channel-1 (or only) Indigo device for a MAC or a topic name.
 
-        Before 0.8.1 a topic lookup returned whichever sibling it met first,
+        Before 0.9.0 a topic lookup returned whichever sibling it met first,
         so on a two-relay board that measures power the energy readings could
         land on channel 2, a plain relay, and be dropped."""
         if mac:
@@ -1537,7 +1537,7 @@ class Plugin(indigo.PluginBase):
         on every Indigo sibling that shares the same MQTT topic, and fire
         the trigger with the bare MAC so user filters match."""
         # In the device's own words (discovery ofln/onln), kept as Online or
-        # Offline. Before 0.8.1's second change anything but "Online" read as
+        # Offline. Before 0.9.0 anything but "Online" read as
         # offline, including the empty payload that clears a retained LWT.
         availability = lwt_state(payload, dev.pluginProps)
         bare_mac     = self._bare_mac(dev)
@@ -1575,7 +1575,7 @@ class Plugin(indigo.PluginBase):
                 continue
             suffix = key[5:]
             channel = int(suffix) if suffix.isdigit() else 1
-            # Only the device on that channel. Before 0.8.1's second change a
+            # Only the device on that channel. Before 0.9.0 a
             # channel with no device of its own (a split light's white half)
             # fell back to dev and set the light's on/off.
             sibling = self._sibling_for_channel(dev, channel)
@@ -1737,7 +1737,7 @@ class Plugin(indigo.PluginBase):
             except (TypeError, ValueError):
                 pass
 
-        # HSBColor: "0,100,100". Before 0.8.1 the Color value ("FF8000") was
+        # HSBColor: "0,100,100". Before 0.9.0 the Color value ("FF8000") was
         # written here too, so this state held two different kinds of text.
         if "HSBColor" in data and part != "white":
             dev.updateStateOnServer("hsbColor", str(data["HSBColor"]))
@@ -1894,7 +1894,7 @@ class Plugin(indigo.PluginBase):
             self.logger.warning(f"No MQTT topic on {dev.name} - cannot send command")
             return
         # Built from the FullTopic and prefixes the device announced. Before
-        # 0.8.1 this was always cmnd/<topic>/, so a device with its own
+        # 0.9.0 this was always cmnd/<topic>/, so a device with its own
         # FullTopic or prefixes could never be switched.
         full = device_topic_bases(props)["cmnd"] + command
         self.mqtt_client.publish(full, payload)
@@ -2026,7 +2026,7 @@ class Plugin(indigo.PluginBase):
         self.logger.debug(f"actionControlDevice: no handler for type {dev.deviceTypeId} on {dev.name}")
 
     def _set_colour_levels(self, dev, action_value):
-        """Indigo's colour picker and Set Color Levels action. Before 0.8.1 a
+        """Indigo's colour picker and Set Color Levels action. Before 0.9.0 a
         light said it took colour but this action did nothing at all.
 
         Nothing is written to the states here: the light replies with its new
