@@ -4,8 +4,12 @@
 # Description: Indigo bridge for Tasmota MQTT devices (Sonoff, Athom, ESP-based).
 #              Auto-discovery via tasmota/discovery/<MAC>/{config,sensors}.
 # Author:      CliveS & Claude Opus 5.5
-# Date:        27-09-2026
-# Version:     0.8.0
+# Date:        07-12-2026 23:12
+# Version:     0.8.1
+#
+# v0.8.1 (07-12-2026): Indigo's colour controls drive a Tasmota light, its
+# colour shows in the picker, and every topic is built from the FullTopic and
+# prefixes the device announces. Built from the documents, not yet proven.
 #
 # v0.8.0 (27-09-2026): faults found writing the guide - both button payload shapes,
 # every Log Level applied at start and on save, colorMode filled, report states
@@ -27,10 +31,12 @@ try:
 except ImportError:
     pass
 
+import colorsys
 import json
 import logging
 import os
 import sys
+import threading
 import time
 from datetime import datetime
 
@@ -70,7 +76,7 @@ import paho.mqtt.client as mqtt
 # ============================================================
 
 PLUGIN_ID       = "com.clives.indigoplugin.tasmotabridge"
-PLUGIN_VERSION  = "0.8.0"
+PLUGIN_VERSION  = "0.8.1"
 
 
 def _as_int(value, default):
@@ -157,6 +163,337 @@ def light_colour_mode(light_subtype, data):
             return "rgb"
         return "white" if subtype == 4 else "ct"
     return None
+
+
+# ============================================================
+# Light colour: Indigo's colour controls <-> Tasmota's commands
+# ============================================================
+# Built from Tasmota's documents (Commands: Color, White, CT, SetOption17,
+# SetOption37, SetOption82) and the light report Tasmota sends (xdrv_04_light
+# ResponseLightState: Color for every light above a plain dimmer, HSBColor from
+# subtype 3, White for subtypes 2, 4 and 5, CT for subtypes 2 and 5). The CT
+# ranges and the "=" suffix for an unlinked colour light follow Home
+# Assistant's hatasmota (MIT, light.py). Not yet proven on a real light.
+
+CT_MIREDS_DEFAULT = (153, 500)   # Tasmota's CT range, coolest to warmest
+CT_MIREDS_REDUCED = (200, 380)   # with SetOption82 1 (the Alexa range)
+
+# Report keys that only a light's own colour state carries.
+_LIGHT_KEYS = ("Dimmer", "CT", "HSBColor", "Color", "White")
+
+
+def _setoption(setoptions, number):
+    """One SetOption from discovery's "so" map, as an int (0 when absent)."""
+    if not isinstance(setoptions, dict):
+        return 0
+    return _as_int(setoptions.get(str(number)), 0)
+
+
+def light_mired_range(setoptions=None):
+    """The (coolest, warmest) colour temperatures a light offers, in mireds."""
+    return CT_MIREDS_REDUCED if _setoption(setoptions, 82) else CT_MIREDS_DEFAULT
+
+
+def light_capability_props(light_subtype, setoptions=None, linked=True):
+    """Indigo's colour props for a Tasmota light, from its subtype (lt_st).
+
+    1 is a plain dimmer, 2 adjustable white, 3 colour, 4 colour and white,
+    5 colour with warm and cool white. Indigo nests the props: SupportsRGB and
+    SupportsWhite need SupportsColor, and SupportsWhiteTemperature needs
+    SupportsWhite. A linked colour-and-white light (the usual case) shows
+    either a colour or white, never both; one split with SetOption37 128
+    (discovery "lk" 0) drives them separately.
+    """
+    subtype = _as_int(light_subtype, 0)
+    rgb   = subtype >= 3
+    white = subtype in (2, 4, 5)
+    temp  = subtype in (2, 5)
+    props = {
+        "SupportsColor":                     rgb or white,
+        "SupportsRGB":                       rgb,
+        "SupportsWhite":                     white,
+        "SupportsTwoWhiteLevels":            False,
+        "SupportsWhiteTemperature":          temp,
+        "SupportsRGBandWhiteSimultaneously": rgb and white and not linked,
+    }
+    if temp:
+        coolest, warmest = light_mired_range(setoptions)
+        props["WhiteTemperatureMin"] = int(round(1_000_000 / warmest))
+        props["WhiteTemperatureMax"] = int(round(1_000_000 / coolest))
+    return props
+
+
+def _level(values, key, default=None):
+    """A 0-100 level from an Indigo colour dict, or default when absent or bad."""
+    try:
+        if key in values:
+            return float(values[key])
+    except (TypeError, ValueError):
+        pass
+    return default
+
+
+def _byte(level):
+    """Indigo's 0-100 colour level as Tasmota's 0-255 channel value."""
+    return max(0, min(255, int(round(level * 255.0 / 100.0))))
+
+
+def light_colour_commands(light_subtype, action_value, cached_states=None, linked=True):
+    """Tasmota commands for Indigo's Set Color Levels, as [(command, value)].
+
+    Every key in action_value is optional. A partial colour change takes the
+    other two channels from the device's current levels. Colour goes as
+    Color2 r,g,b, which keeps the light's brightness; a colour temperature as
+    CT in mireds (clamped to Tasmota's 153-500); a white level as White.
+
+    A linked colour-and-white light shows a colour or white, not both, so a
+    white level above 0 means white: CT and White are sent and the colour is
+    not. A colour with no white level above 0 means colour, and Color2 turns
+    the white channels off itself. A split light (linked False) takes both,
+    and Color2 carries "=" so it leaves the white channels alone.
+    """
+    subtype = _as_int(light_subtype, 0)
+    values  = action_value if action_value is not None else {}
+    cached  = cached_states if cached_states is not None else {}
+
+    rgb_keys  = ("redLevel", "greenLevel", "blueLevel")
+    rgb_given = subtype >= 3 and any(k in values for k in rgb_keys)
+    white     = _level(values, "whiteLevel") if subtype in (2, 4, 5) else None
+    kelvin    = _level(values, "whiteTemperature") if subtype in (2, 5) else None
+    together  = not linked and subtype >= 4
+
+    white_wanted = subtype == 2 or together or not rgb_given or (white is not None and white > 0)
+    colour_wanted = rgb_given and (together or white is None or white <= 0)
+
+    commands = []
+    if colour_wanted:
+        rgb = [
+            max(0.0, min(100.0, _level(values, k, _level(cached, k, 0.0))))
+            for k in rgb_keys
+        ]
+        suffix = "=" if together else ""
+        commands.append(("Color2", ",".join(str(_byte(v)) for v in rgb) + suffix))
+    if white_wanted:
+        if kelvin is not None and kelvin > 0:
+            mireds = int(round(1_000_000 / kelvin))
+            mireds = max(CT_MIREDS_DEFAULT[0], min(CT_MIREDS_DEFAULT[1], mireds))
+            commands.append(("CT", str(mireds)))
+        if white is not None:
+            commands.append(("White", str(max(0, min(100, int(round(white)))))))
+    return commands
+
+
+def backlog_payload(commands):
+    """One MQTT command for several Tasmota commands, as Home Assistant's
+    hatasmota sends them (mqtt.py send_commands, MIT): Backlog with NoDelay
+    before each, so they run in order without Tasmota's 200 ms gaps.
+    Returns (command, payload); a single command goes as itself."""
+    if len(commands) == 1:
+        return commands[0]
+    return ("Backlog", ";".join(f"NoDelay;{cmd} {arg}" for cmd, arg in commands))
+
+
+def _rgb_from_hsb(text):
+    """(r, g, b) levels 0-100 from Tasmota's HSBColor "h,s,b", at full value,
+    or None. The brightness part is the Dimmer's business, not the colour's."""
+    if not isinstance(text, str):
+        return None
+    parts = text.split(",")
+    if len(parts) < 2:
+        return None
+    try:
+        hue = float(parts[0]) % 360.0
+        sat = max(0.0, min(100.0, float(parts[1])))
+    except ValueError:
+        return None
+    r, g, b = colorsys.hsv_to_rgb(hue / 360.0, sat / 100.0, 1.0)
+    return tuple(int(round(c * 100)) for c in (r, g, b))
+
+
+def _rgb_from_color(text):
+    """(r, g, b) levels 0-100 from Tasmota's Color, or None.
+
+    Color is hex ("FF8000", "FF800000AA", with or without "#") or, with
+    SetOption17 1, decimal ("255,128,0"); white channels follow the first
+    three. The channels carry the brightness, so they are scaled up until the
+    brightest is 100, to match the full-value colour HSBColor gives."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = text.strip().lstrip("#")
+    try:
+        if "," in text:
+            chans = [int(float(p)) for p in text.split(",")[:3]]
+        else:
+            if len(text) < 6:
+                return None
+            chans = [int(text[i:i + 2], 16) for i in (0, 2, 4)]
+    except ValueError:
+        return None
+    if len(chans) < 3:
+        return None
+    top = max(chans)
+    if top <= 0:
+        return (0, 0, 0)
+    return tuple(int(round(c * 100.0 / top)) for c in chans)
+
+
+def light_colour_levels(light_subtype, data):
+    """Indigo's native colour states from a light's report, as {state: value}.
+
+    Only what the report says is returned. A linked colour-and-white light
+    with White above 0 is showing white, so its colour levels are 0; otherwise
+    the colour comes from HSBColor, or from Color when there is no HSBColor.
+    A light below subtype 3 has no colour, whatever Color says (Tasmota sends
+    Color for an adjustable-white light too: its two white channels)."""
+    out = {}
+    if not isinstance(data, dict):
+        return out
+    subtype = _as_int(light_subtype, 0)
+    white = _as_int(data.get("White"), None) if "White" in data else None
+    if subtype in (2, 4, 5) and white is not None:
+        out["whiteLevel"] = max(0, min(100, white))
+    if subtype in (2, 5) and "CT" in data:
+        ct = _as_int(data.get("CT"), 0)
+        if ct > 0:
+            out["whiteTemperature"] = int(round(1_000_000 / ct))
+    if subtype >= 3:
+        if subtype in (4, 5) and white is not None and white > 0:
+            rgb = (0, 0, 0)
+        else:
+            rgb = _rgb_from_hsb(data.get("HSBColor"))
+            if rgb is None:
+                rgb = _rgb_from_color(data.get("Color"))
+        if rgb is not None:
+            out.update({"redLevel": rgb[0], "greenLevel": rgb[1], "blueLevel": rgb[2]})
+    return out
+
+
+# ============================================================
+# Topics: built from the FullTopic and prefixes each device announces
+# ============================================================
+# Tasmota builds every topic from its FullTopic (default "%prefix%/%topic%/")
+# and three prefixes (Prefix1-3, default cmnd, stat, tele); discovery carries
+# them as "ft" and "tp". The rules below are Tasmota's own, from its MQTT
+# documents and GetTopic_P: %prefix%, %topic%, %hostname% and %id% (the MAC,
+# which discovery also sends as "mac") are filled in, a FullTopic without
+# %prefix% gets "/%prefix%" added for commands only, "#" is dropped, "//"
+# becomes "/", and the result ends in "/". Home Assistant's hatasmota (MIT,
+# utils.py _get_topic) does the same substitution, except that it fills %id%
+# with the last six characters of the MAC, where current Tasmota uses all of
+# it. Not yet proven on a real device.
+
+DEFAULT_FULLTOPIC = "%prefix%/%topic%/"
+DEFAULT_PREFIXES  = ("cmnd", "stat", "tele")
+
+# Telemetry reports. Where a FullTopic has no %prefix%, status and telemetry
+# share one base, and these names say which a message is.
+TELE_KINDS = frozenset({"STATE", "SENSOR", "LWT"})
+
+
+def topic_prefixes(value):
+    """The command, status and telemetry prefixes, from discovery's "tp" list
+    or the JSON text kept in a device's topicPrefixes prop. A missing or blank
+    one is Tasmota's default, as Tasmota itself fills it."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value) if value.strip() else None
+        except ValueError:
+            value = None
+    out = []
+    for i, default in enumerate(DEFAULT_PREFIXES):
+        p = value[i] if isinstance(value, (list, tuple)) and i < len(value) else None
+        out.append(p.strip() if isinstance(p, str) and p.strip() else default)
+    return tuple(out)
+
+
+def build_topic_base(full_topic, prefix_index, prefixes, topic, hostname="", mac=""):
+    """The topic a device uses for one prefix (0 command, 1 status,
+    2 telemetry), ending in "/", ready for POWER, STATE and the like."""
+    ft = full_topic if isinstance(full_topic, str) and full_topic.strip() else DEFAULT_FULLTOPIC
+    if prefix_index == 0 and "%prefix%" not in ft:
+        ft = ft + "/%prefix%"
+    ft = ft.replace("%prefix%", prefixes[prefix_index])
+    ft = ft.replace("%topic%", topic or "")
+    ft = ft.replace("%hostname%", hostname or "")
+    ft = ft.replace("%id%", mac or "")
+    ft = ft.replace("#", "").replace("//", "/")
+    if not ft.endswith("/"):
+        ft += "/"
+    return ft
+
+
+def topic_props(config):
+    """The props that let a device's topics be rebuilt after a restart, from
+    its discovery config."""
+    config = config or {}
+    ft = config.get("ft")
+    return {
+        "fullTopic":     ft if isinstance(ft, str) and ft.strip() else DEFAULT_FULLTOPIC,
+        "topicPrefixes": json.dumps(list(topic_prefixes(config.get("tp")))),
+        "hostname":      str(config.get("hn") or ""),
+    }
+
+
+def device_topic_bases(props):
+    """{"cmnd", "stat", "tele"} topic bases for a device, from its props.
+    A device made before 0.8.1 has no fullTopic prop and gets the defaults,
+    which is what it always used."""
+    props    = props or {}
+    prefixes = topic_prefixes(props.get("topicPrefixes"))
+    mac      = normalise_mac((props.get("address") or "").split("-")[0])
+    args     = (props.get("fullTopic"), prefixes, props.get("topic", ""),
+                props.get("hostname", ""), mac)
+    return {
+        "cmnd": build_topic_base(args[0], 0, *args[1:]),
+        "stat": build_topic_base(args[0], 1, *args[1:]),
+        "tele": build_topic_base(args[0], 2, *args[1:]),
+    }
+
+
+def is_default_layout(props):
+    """True when a device's topics are Tasmota's defaults: cmnd/stat/tele
+    then its topic. Such a device is already heard through tele/# and stat/#."""
+    props = props or {}
+    ft = props.get("fullTopic")
+    return ((not isinstance(ft, str) or not ft.strip() or ft == DEFAULT_FULLTOPIC)
+            and topic_prefixes(props.get("topicPrefixes")) == DEFAULT_PREFIXES)
+
+
+# What has been seen working on real hardware. Everything else was built from
+# Tasmota's documents, and a device of that kind says so once, when it is made.
+PROVEN_TYPES = frozenset({"tasmotaEnergyPlug"})   # two Athom plugs, May-Jul 2026
+ISSUES_URL   = "https://github.com/Highsteads/TasmotaBridge/issues"
+
+_TYPE_WORDS = {
+    "tasmotaRelay":   "a Tasmota relay",
+    "tasmotaLight":   "a Tasmota light",
+    "tasmotaSensor":  "a Tasmota sensor",
+    "tasmotaButton":  "a Tasmota button",
+    "tasmotaShutter": "a Tasmota shutter",
+}
+
+
+def unproven_notes(name, type_id, props):
+    """The log lines for a newly made device whose kind, or whose topic
+    layout, has not yet been seen working on real hardware."""
+    notes = []
+    if type_id not in PROVEN_TYPES:
+        what = _TYPE_WORDS.get(type_id, f"a '{type_id}' device")
+        notes.append(
+            f"{name} is {what}. This plugin's support for it was built from "
+            "Tasmota's documents and has not yet been tried on a real one, so "
+            f"please say how it gets on at {ISSUES_URL}"
+        )
+    if not is_default_layout(props):
+        prefixes = topic_prefixes((props or {}).get("topicPrefixes"))
+        notes.append(
+            f"{name} uses its own MQTT topic layout (FullTopic "
+            f"'{(props or {}).get('fullTopic', '')}', prefixes {prefixes[0]}, "
+            f"{prefixes[1]} and {prefixes[2]}). The plugin follows it, but that "
+            "was built from Tasmota's documents and has not yet been tried on a "
+            f"real device, so please say how it gets on at {ISSUES_URL}"
+        )
+    return notes
 
 
 # Official Tasmota OTA files by chip, from ota.tasmota.com. The ESP8266 build
@@ -325,6 +662,14 @@ class Plugin(indigo.PluginBase):
         self.mqtt_client = None
         self.mqtt_connected = False
 
+        # Topics of devices whose FullTopic or prefixes are not Tasmota's
+        # defaults: {topic base: {"stat": bare MAC, "tele": bare MAC}}, and
+        # the extra subscriptions made for them. Rebuilt from the devices'
+        # props whenever a device starts, stops or is rediscovered.
+        self.topic_routes = {}
+        self.extra_subscriptions = set()
+        self._sub_lock = threading.Lock()
+
         # Resolve broker config - one owner of the order, shared with the
         # Configure-save path (see resolve_broker).
         self._set_broker(resolve_broker(pluginPrefs))
@@ -448,6 +793,76 @@ class Plugin(indigo.PluginBase):
             client.subscribe(topic, qos)
             self.logger.debug(f"MQTT subscribed: {topic}")
 
+        # A device with its own FullTopic or prefixes is not under tele/ or
+        # stat/, so it is listened to on its own topics. A new connection has
+        # none of the old subscriptions, so they are all made again.
+        self._rebuild_topic_routes()
+        self._sync_subscriptions(client, reset=True)
+
+    # --------------------------------------------------------
+    # Per-device topics (custom FullTopic and prefixes)
+    # --------------------------------------------------------
+
+    def _rebuild_topic_routes(self):
+        """Map every device's status and telemetry topic base to its MAC, so
+        a message is routed to the device that sent it whatever its FullTopic.
+        Default-layout devices are mapped too: that routes them by MAC rather
+        than by topic name."""
+        routes = {}
+        for dev in indigo.devices.iter("self"):
+            props = dev.pluginProps
+            mac = self._bare_mac(dev)
+            if not mac:
+                continue
+            bases = device_topic_bases(props)
+            for kind in ("stat", "tele"):
+                routes.setdefault(bases[kind], {}).setdefault(kind, mac)
+        self.topic_routes = routes
+
+    def _wanted_subscriptions(self):
+        """The topic filters needed for devices that tele/# and stat/# miss."""
+        wanted = set()
+        for base, kinds in getattr(self, "topic_routes", {}).items():
+            first = base.split("/", 1)[0]
+            if first in (PREFIX_TELE, PREFIX_STAT):
+                # Already heard through tele/# or stat/#. Subscribing again
+                # would make a broker that delivers once per matching
+                # subscription send it twice, and fire button triggers twice.
+                continue
+            wanted.add(f"{base}+")
+        return wanted
+
+    def _sync_subscriptions(self, client=None, reset=False):
+        """Subscribe to any per-device topic filter not yet subscribed, and
+        drop any no longer wanted."""
+        client = client or self.mqtt_client
+        if client is None or not (self.mqtt_connected or reset):
+            return
+        lock = getattr(self, "_sub_lock", None) or threading.Lock()
+        with lock:
+            done = set() if reset else set(getattr(self, "extra_subscriptions", set()))
+            wanted = self._wanted_subscriptions()
+            for topic in sorted(wanted - done):
+                client.subscribe(topic, 0)
+                self.logger.debug(f"MQTT subscribed: {topic}")
+            for topic in sorted(done - wanted):
+                client.unsubscribe(topic)
+                self.logger.debug(f"MQTT unsubscribed: {topic}")
+            self.extra_subscriptions = wanted
+
+    def _route_topic(self, topic):
+        """(bare MAC, "stat" or "tele", last level) for a message on a known
+        device's topics, or None."""
+        base, sep, suffix = topic.rpartition("/")
+        if not sep or not suffix:
+            return None
+        kinds = getattr(self, "topic_routes", {}).get(base + "/")
+        if not kinds:
+            return None
+        if "tele" in kinds and ("stat" not in kinds or suffix.upper() in TELE_KINDS):
+            return (kinds["tele"], "tele", suffix)
+        return (kinds["stat"], "stat", suffix)
+
     def _on_disconnect(self, client, userdata, *args, **kwargs):
         self.mqtt_connected = False
         self.logger.warning("MQTT disconnected (will auto-reconnect)")
@@ -481,6 +896,17 @@ class Plugin(indigo.PluginBase):
             self._handle_discovery(mac, kind, payload)
             return
 
+        # A known device's own topics, whatever its FullTopic and prefixes.
+        routed = self._route_topic(topic)
+        if routed:
+            mac, kind, suffix = routed
+            if kind == "tele":
+                self._handle_tele(None, suffix, payload, mac=mac)
+            else:
+                self._handle_stat(None, suffix, payload, mac=mac)
+            return
+
+        # Not a known device's topic: read it as Tasmota's default layout.
         # Telemetry: tele/<topic>/{STATE|SENSOR|LWT}
         if len(parts) >= 3 and parts[0] == PREFIX_TELE:
             self._handle_tele(parts[1], parts[2], payload)
@@ -590,7 +1016,12 @@ class Plugin(indigo.PluginBase):
             # is the user's choice once they organise devices into rooms.
             # _refresh_device_props only updates model/firmware/ip/subModel.
             self.devices_by_mac[mac] = existing
-            self._refresh_device_props(existing, config, sensors)
+            # Every channel of a multi-relay board shares the board's topics,
+            # so each one is refreshed, not just channel 1.
+            for dev in self._all_siblings_for_mac(mac) or [existing]:
+                self._refresh_device_props(dev, config, sensors)
+            self._rebuild_topic_routes()
+            self._sync_subscriptions()
             return
 
         type_id, channel = self._detect_device_type(config, sensors)
@@ -623,15 +1054,12 @@ class Plugin(indigo.PluginBase):
             "model":     config.get("md", ""),
             "firmware":  config.get("sw", ""),
         }
+        props.update(topic_props(config))
         if type_id == "tasmotaEnergyPlug":
             props["SupportsEnergyMeter"]         = True
             props["SupportsEnergyMeterCurPower"] = True
         if type_id == "tasmotaLight":
-            props["lightSubtype"] = str(config.get("lt_st", 0))
-            props["SupportsColor"]            = config.get("lt_st", 0) >= LIGHT_RGB
-            props["SupportsRGB"]              = config.get("lt_st", 0) >= LIGHT_RGB
-            props["SupportsWhite"]            = config.get("lt_st", 0) in (LIGHT_CT, LIGHT_RGBW, LIGHT_RGBCW)
-            props["SupportsWhiteTemperature"] = config.get("lt_st", 0) in (LIGHT_CT, LIGHT_RGBCW)
+            props.update(self._light_props(config))
         if type_id == "tasmotaSensor" and sensors.get("sn"):
             props["sensorTypes"] = ", ".join(k for k in sensors["sn"].keys() if k != "Time")
 
@@ -659,18 +1087,46 @@ class Plugin(indigo.PluginBase):
                 f"Created Indigo device: {dev.name} (type={type_id}, "
                 f"address={address}, ch={channel}) in folder '{DEVICE_FOLDER_NAME}'"
             )
+            for note in unproven_notes(dev.name, type_id, props):
+                self.logger.info(note)
         except Exception:
             self.logger.exception(f"Failed to create Indigo device for address {address}")
+            return
+        self._rebuild_topic_routes()
+        self._sync_subscriptions()
+
+    @staticmethod
+    def _light_props(config):
+        """A light's props from its discovery config: its subtype, whether its
+        colour and white are linked, and Indigo's colour props."""
+        subtype = _as_int(config.get("lt_st"), 0)
+        linked  = _as_int(config.get("lk"), 1) != 0
+        props = {"lightSubtype": str(subtype), "lightLinked": linked}
+        props.update(light_capability_props(subtype, config.get("so"), linked))
+        return props
 
     def _refresh_device_props(self, dev, config, sensors):
-        """Update read-only props (model/firmware/IP) from latest discovery,
-        and keep subModel (the line shown in the device list) in sync."""
+        """Update props from the latest discovery: model, firmware and IP, the
+        topic and the FullTopic, prefixes and host name its topics are built
+        from, and a light's colour props. Keeps subModel (the line shown in
+        the device list) in sync too.
+
+        Before 0.8.1 the topic was never refreshed, so a device whose Topic was
+        changed on the device itself stopped working in Indigo; and a light
+        made by an older version never got the colour props it needed."""
         props = dict(dev.pluginProps)
-        changed = False
-        for src_key, prop_key in (("md", "model"), ("sw", "firmware"), ("ip", "ip")):
+        wanted = {}
+        for src_key, prop_key in (("md", "model"), ("sw", "firmware"), ("ip", "ip"), ("t", "topic")):
             val = config.get(src_key, "")
-            if val and props.get(prop_key, "") != val:
-                props[prop_key] = val
+            if val:
+                wanted[prop_key] = val
+        wanted.update(topic_props(config))
+        if dev.deviceTypeId == "tasmotaLight":
+            wanted.update(self._light_props(config))
+        changed = False
+        for key, val in wanted.items():
+            if props.get(key) != val:
+                props[key] = val
                 changed = True
         if changed:
             dev.replacePluginPropsOnServer(props)
@@ -701,8 +1157,10 @@ class Plugin(indigo.PluginBase):
     # Telemetry handling
     # --------------------------------------------------------
 
-    def _handle_tele(self, topic_name, kind, payload):
-        dev = self._find_device_by_topic(topic_name)
+    def _handle_tele(self, topic_name, kind, payload, mac=None):
+        """A telemetry report. mac is set when the topic was matched to a known
+        device's own topics; otherwise the device is found by its topic name."""
+        dev = self._primary_device(mac=mac, topic_name=topic_name)
         if not dev:
             return
 
@@ -714,7 +1172,12 @@ class Plugin(indigo.PluginBase):
         elif kind == "SENSOR":
             self._handle_sensor(dev, payload)
 
-    def _handle_stat(self, topic_name, kind, payload):
+    def _handle_stat(self, topic_name, kind, payload, mac=None):
+        """A status message: a relay's POWER, a command's RESULT or a Status
+        reply. mac as for _handle_tele."""
+        primary = self._primary_device(mac=mac, topic_name=topic_name)
+        if not primary:
+            return
         kind_u = kind.upper()
         if kind_u.startswith("POWER"):
             # Plain "ON"/"OFF" - relay state change. POWER (no number) is
@@ -723,23 +1186,15 @@ class Plugin(indigo.PluginBase):
             suffix = kind_u[5:]
             if suffix and suffix.isdigit():
                 channel = int(suffix)
-            dev = self._find_device_by_topic_channel(topic_name, channel)
+            dev = self._sibling_for_channel(primary, channel)
             if dev:
                 on = payload.strip().upper() == "ON"
                 self._update_relay_state(dev, on)
             return
 
-        # Non-POWER stat messages route to the primary (channel 1) device
-        dev = self._find_device_by_topic(topic_name)
-        if not dev:
-            return
-        if kind_u == "RESULT":
-            try:
-                data = json.loads(payload)
-            except json.JSONDecodeError:
-                return
-            self._handle_result(dev, data)
-        elif kind_u.startswith("STATUS"):
+        # Non-POWER stat messages go to the primary (channel 1) device
+        dev = primary
+        if kind_u.startswith("STATUS"):
             # The reply to "Status 0" (Request Status Update). Current Tasmota
             # sends it as one STATUS0 message; older firmware sends STATUS,
             # STATUS1 .. STATUS11 separately. Either way the regular report's
@@ -756,16 +1211,51 @@ class Plugin(indigo.PluginBase):
                 self._apply_state(dev, data["StatusSTS"])
             if isinstance(data.get("StatusSNS"), dict):
                 self._apply_sensor(dev, data["StatusSNS"])
+            return
 
-    def _find_device_by_topic_channel(self, topic_name, channel):
-        """Look up an Indigo device by Tasmota topic AND relay channel.
-        Falls back to topic-only match (channel 1) if no match."""
+        # A command's reply. It comes on RESULT, or with SetOption4 1 on a
+        # topic named after the command (stat/<topic>/COLOR2, .../DIMMER), so
+        # any JSON object here is read the same way.
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError:
+            return
+        if isinstance(data, dict):
+            self._handle_result(dev, data)
+
+    def _siblings(self, dev):
+        """Every Indigo device for the same physical Tasmota device: by MAC
+        where the device has one, else by topic."""
+        bare_mac = self._bare_mac(dev)
+        if bare_mac:
+            return self._all_siblings_for_mac(bare_mac) or [dev]
+        topic_name = dev.pluginProps.get("topic", "")
+        return self._all_siblings_for_topic(topic_name) if topic_name else [dev]
+
+    def _sibling_for_channel(self, dev, channel):
+        """The sibling of dev that drives relay channel n, or None."""
         target_ch = str(channel)
-        for dev in indigo.devices.iter("self"):
-            if dev.pluginProps.get("topic") == topic_name \
-                    and dev.pluginProps.get("channel", "1") == target_ch:
-                return dev
+        for sibling in self._siblings(dev):
+            if sibling.pluginProps.get("channel", "1") == target_ch:
+                return sibling
         return None
+
+    def _primary_device(self, mac=None, topic_name=None):
+        """The channel-1 (or only) Indigo device for a MAC or a topic name.
+
+        Before 0.8.1 a topic lookup returned whichever sibling it met first,
+        so on a two-relay board that measures power the energy readings could
+        land on channel 2, a plain relay, and be dropped."""
+        if mac:
+            candidates = self._all_siblings_for_mac(mac)
+        elif topic_name:
+            candidates = self._all_siblings_for_topic(topic_name)
+        else:
+            return None
+        for dev in candidates:
+            if "-" not in (dev.pluginProps.get("address") or dev.address or ""):
+                return dev
+        return candidates[0] if candidates else None
 
     def _bare_mac(self, dev):
         """Return the bare MAC address with any '-N' sibling suffix stripped.
@@ -791,30 +1281,14 @@ class Plugin(indigo.PluginBase):
             if self._bare_mac(d) == bare_mac
         ]
 
-    def _find_device_by_topic(self, topic_name):
-        """Look up an Indigo device by its Tasmota base topic."""
-        for dev in self.devices_by_mac.values():
-            if dev.pluginProps.get("topic") == topic_name:
-                return dev
-        # Slow path - rescan all plugin devices
-        for dev in indigo.devices.iter("self"):
-            if dev.pluginProps.get("topic") == topic_name:
-                mac = dev.pluginProps.get("address", "")
-                if mac:
-                    self.devices_by_mac[mac] = dev
-                return dev
-        return None
-
     def _handle_lwt(self, dev, payload):
         """LWT messages affect the whole physical device. Update availability
         on every Indigo sibling that shares the same MQTT topic, and fire
         the trigger with the bare MAC so user filters match."""
         availability = payload.strip()
-        topic_name   = dev.pluginProps.get("topic", "")
         bare_mac     = self._bare_mac(dev)
 
-        siblings = self._all_siblings_for_topic(topic_name) if topic_name else [dev]
-        for sibling in siblings:
+        for sibling in self._siblings(dev):
             try:
                 sibling.updateStateOnServer("availability", availability)
             except Exception as exc:
@@ -844,13 +1318,12 @@ class Plugin(indigo.PluginBase):
         # POWER and POWER1..POWERn keys - route each to the matching channel's
         # sibling device. For single-channel devices, the channel-1 sibling
         # IS the primary so this loop just updates `dev` itself.
-        topic_name = dev.pluginProps.get("topic", "")
         for key, val in data.items():
             if not key.startswith("POWER"):
                 continue
             suffix = key[5:]
             channel = int(suffix) if suffix.isdigit() else 1
-            sibling = self._find_device_by_topic_channel(topic_name, channel) or dev
+            sibling = self._sibling_for_channel(dev, channel) or dev
             self._update_relay_state(sibling, val == "ON")
 
         # Wi-Fi diagnostics
@@ -980,20 +1453,25 @@ class Plugin(indigo.PluginBase):
             except (TypeError, ValueError):
                 pass
 
-        # HSBColor: "0,100,100"
+        # HSBColor: "0,100,100". Before 0.8.1 the Color value ("FF8000") was
+        # written here too, so this state held two different kinds of text.
         if "HSBColor" in data:
             dev.updateStateOnServer("hsbColor", str(data["HSBColor"]))
 
-        # Color: "#RRGGBB" or "RRGGBB"
-        if "Color" in data:
-            dev.updateStateOnServer("hsbColor", str(data["Color"]))
-
         # Colour mode, declared since the first version and never written
         # until 0.8.0. Only written when the report says something.
-        if any(k in data for k in ("Dimmer", "CT", "HSBColor", "Color", "White")):
+        if any(k in data for k in _LIGHT_KEYS):
             mode = light_colour_mode(dev.pluginProps.get("lightSubtype"), data)
             if mode:
                 dev.updateStateOnServer("colorMode", mode)
+
+        # Indigo's own colour states (redLevel ... whiteTemperature), which
+        # its colour picker shows. Indigo gives a device only the ones its
+        # Supports* props allow, so only those present are written.
+        levels = light_colour_levels(dev.pluginProps.get("lightSubtype"), data)
+        updates = [{"key": k, "value": v} for k, v in levels.items() if k in dev.states]
+        if updates:
+            dev.updateStatesOnServer(updates)
 
     def _fire_button_event(self, dev, button_num, action):
         """Update device button states and fire buttonPressed triggers.
@@ -1126,11 +1604,15 @@ class Plugin(indigo.PluginBase):
         if not self.mqtt_connected or not self.mqtt_client:
             self.logger.warning(f"MQTT not connected - dropping cmd {command} for {dev.name}")
             return
-        topic = dev.pluginProps.get("topic", "")
-        if not topic:
+        props = dev.pluginProps
+        full_topic = props.get("fullTopic") or DEFAULT_FULLTOPIC
+        if "%topic%" in full_topic and not props.get("topic", ""):
             self.logger.warning(f"No MQTT topic on {dev.name} - cannot send command")
             return
-        full = f"{PREFIX_CMND}/{topic}/{command}"
+        # Built from the FullTopic and prefixes the device announced. Before
+        # 0.8.1 this was always cmnd/<topic>/, so a device with its own
+        # FullTopic or prefixes could never be switched.
+        full = device_topic_bases(props)["cmnd"] + command
         self.mqtt_client.publish(full, payload)
         self.logger.debug(f"MQTT >> {full}  {payload}")
 
@@ -1144,12 +1626,16 @@ class Plugin(indigo.PluginBase):
             self.devices_by_mac[mac] = dev
         # Force state-list refresh in case we added states retroactively
         dev.stateListOrDisplayStateIdChanged()
+        self._rebuild_topic_routes()
+        self._sync_subscriptions()
         self.logger.debug(f"deviceStartComm: {dev.name} (MAC {mac})")
 
     def deviceStopComm(self, dev):
         mac = dev.pluginProps.get("address", "")
         if mac and mac in self.devices_by_mac:
             del self.devices_by_mac[mac]
+        self._rebuild_topic_routes()
+        self._sync_subscriptions()
         self.logger.debug(f"deviceStopComm: {dev.name}")
 
     @staticmethod
@@ -1221,6 +1707,8 @@ class Plugin(indigo.PluginBase):
                     delta = -delta
                 new_level = max(0, min(100, current + delta))
                 self._publish_command(dev, "Dimmer", str(new_level))
+            elif da == indigo.kDeviceAction.SetColorLevels:
+                self._set_colour_levels(dev, action.actionValue)
             else:
                 self.logger.debug(f"Unhandled light action {da} on {dev.name}")
             return
@@ -1249,6 +1737,33 @@ class Plugin(indigo.PluginBase):
             return
 
         self.logger.debug(f"actionControlDevice: no handler for type {dev.deviceTypeId} on {dev.name}")
+
+    def _set_colour_levels(self, dev, action_value):
+        """Indigo's colour picker and Set Color Levels action. Before 0.8.1 a
+        light said it took colour but this action did nothing at all.
+
+        Nothing is written to the states here: the light replies with its new
+        colour, and that reply sets them, so Indigo shows what the light is
+        really doing."""
+        props = dev.pluginProps
+        commands = light_colour_commands(
+            props.get("lightSubtype"),
+            action_value,
+            dev.states,
+            linked=_as_bool(props.get("lightLinked"), True),
+        )
+        if not commands:
+            self.logger.warning(
+                f"{dev.name}: this light cannot show the colour asked for "
+                f"(Tasmota light subtype {props.get('lightSubtype') or 'unknown'})"
+            )
+            return
+        command, payload = backlog_payload(commands)
+        self._publish_command(dev, command, payload)
+        self.logger.info(
+            f"sent \"{dev.name}\" set colour: "
+            + ", ".join(f"{cmd} {arg}" for cmd, arg in commands)
+        )
 
     # --------------------------------------------------------
     # Custom action callbacks (Actions.xml)

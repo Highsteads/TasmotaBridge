@@ -2,7 +2,7 @@
 
 **Brings your Tasmota plugs, switches, lights and sensors into Indigo, through your own MQTT broker.**
 
-**Version:** 0.8.0 | **Author:** CliveS & Claude | **Needs:** Indigo 2025.2 or later, and an MQTT broker on your network
+**Version:** 0.8.1 | **Author:** CliveS & Claude | **Needs:** Indigo 2025.2 or later, and an MQTT broker on your network
 
 **[Read the full guide](https://highsteads.github.io/TasmotaBridge/)** — setting up, what everything means, and what to do when something goes wrong.
 
@@ -15,26 +15,29 @@ This plugin lets [Indigo](https://www.indigodomo.com) control devices that run [
 - **Finds your devices by itself.** Each Tasmota device announces what it is to the broker, and the plugin creates the matching Indigo device in a folder called **Tasmota**.
 - **Switches plugs and relays** from Indigo, a control page, a schedule or a trigger, and shows the change as soon as the device reports it, however it was switched.
 - **Reads energy-monitoring plugs** — the power being drawn now, today's and yesterday's use, the running total, the voltage and more.
-- **Dims lights and sets their colour**, and moves blinds and shutters to a position.
+- **Dims lights and sets their colour** with Indigo's own colour controls, and moves blinds and shutters to a position.
 - **Records every reading from a sensor**, even from sensors the plugin has never been told about.
 - **Makes one Indigo device per relay** on a board with several relays.
+- **Follows each device's own topic layout**, so a device whose **Full Topic** or prefixes have been changed works the same as one left as it came.
 - **Tells you when a device goes offline**, and can run a trigger when it does or when it comes back.
 - **Checks each device's firmware** against the latest Tasmota release when the plugin starts, and can upgrade a device for you.
 
-**This is a beta.** I tested switching and the energy readings on two Athom plugs. The lights, sensors, buttons, shutters and boards with more than one relay pass the plugin's own tests but have not yet been tried on real hardware, so reports from anyone who has one are very welcome on the [issues page](https://github.com/Highsteads/TasmotaBridge/issues).
+**This is a beta.** I tested switching and the energy readings on two Athom plugs. Everything else was built from Tasmota's own documents and passes the plugin's own tests, but has not yet been tried on real hardware, and the plugin says so in the Event Log when it first makes such a device. Reports from anyone who has one are very welcome on the [issues page](https://github.com/Highsteads/TasmotaBridge/issues).
 
 ## What it works with
 
 Any device running Tasmota that is connected to the same MQTT broker as the plugin. The plugin picks the Indigo device type from what the device reports:
 
-| In Indigo | Your device |
-|---|---|
-| **Tasmota Relay** | A plug, switch or relay, such as a Sonoff Basic |
-| **Tasmota Energy Plug** | A plug or relay that measures power, such as an Athom plug or a Sonoff POW |
-| **Tasmota Light** | A dimmer, bulb or LED strip, white or colour |
-| **Tasmota Sensor** | A device with sensors only, such as a temperature probe |
-| **Tasmota Button** | A device with buttons only, such as a wall switch with no relay |
-| **Tasmota Shutter** | A blind, curtain or roller shutter controller |
+| In Indigo | Your device | Status |
+|---|---|---|
+| **Tasmota Relay** | A plug, switch or relay, such as a Sonoff Basic | Built from the documents, not yet proven |
+| **Tasmota Energy Plug** | A plug or relay that measures power, such as an Athom plug or a Sonoff POW | Proven here (single-relay Athom plugs) |
+| **Tasmota Light** | A dimmer, bulb or LED strip, white or colour | Built from the documents, not yet proven |
+| **Tasmota Sensor** | A device with sensors only, such as a temperature probe | Built from the documents, not yet proven |
+| **Tasmota Button** | A device with buttons only, such as a wall switch with no relay | Built from the documents, not yet proven |
+| **Tasmota Shutter** | A blind, curtain or roller shutter controller | Built from the documents, not yet proven |
+
+A device with its own **Full Topic** or prefixes is also built from the documents, not yet proven.
 
 ## Installing
 
@@ -51,6 +54,8 @@ Any device running Tasmota that is connected to the same MQTT broker as the plug
 The [full guide](https://highsteads.github.io/TasmotaBridge/) goes through each step, explains every setting, and covers what to do if something does not work.
 
 ## What's new
+
+**v0.8.1** — Indigo's own colour controls now set a Tasmota light's colour and shade of white, and the colour picker shows the colour the light reports. A device whose **Full Topic** or prefixes have been changed now works, where before it was never heard and could not be switched. Both were built from Tasmota's documents and have not yet been tried on a real light or device.
 
 **v0.8.0** — Button presses, **Request Status Update**, the colour mode of a light and every **Log Level** choice now work, a change to any broker setting reconnects straight away, and each kind of ESP32 chip gets its own firmware. A setting that never did anything has gone.
 

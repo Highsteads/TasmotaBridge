@@ -40,6 +40,10 @@
             </Field>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <State id="availability">
@@ -112,6 +116,10 @@
             <Field id="SupportsEnergyMeterCurPower" type="checkbox" hidden="true" defaultValue="true"/>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <!-- Indigo natively shows curEnergyLevel + accumEnergyTotal on energy devices.
@@ -192,7 +200,8 @@
     <!-- ================================================================
          tasmotaLight - Tasmota dimmable/CT/RGB light (lt_st >= 1)
          Native states: onOffState, brightnessLevel
-         Optional native: SupportsColor / SupportsWhiteTemperature via ConfigUI flags
+         Native colour states (redLevel ... whiteTemperature) from the Supports* props,
+         which the plugin sets from the light's subtype (lt_st)
          ================================================================ -->
     <Device type="dimmer" id="tasmotaLight">
         <Name>Tasmota Light</Name>
@@ -217,8 +226,18 @@
             <Field id="SupportsRGB" type="checkbox" hidden="true" defaultValue="false"/>
             <Field id="SupportsWhite" type="checkbox" hidden="true" defaultValue="false"/>
             <Field id="SupportsWhiteTemperature" type="checkbox" hidden="true" defaultValue="false"/>
+            <Field id="SupportsTwoWhiteLevels" type="checkbox" hidden="true" defaultValue="false"/>
+            <Field id="SupportsRGBandWhiteSimultaneously" type="checkbox" hidden="true" defaultValue="false"/>
+            <Field id="WhiteTemperatureMin" type="textfield" hidden="true" defaultValue="2000"/>
+            <Field id="WhiteTemperatureMax" type="textfield" hidden="true" defaultValue="6536"/>
+            <!-- False when SetOption37 128 splits colour and white (discovery lk 0) -->
+            <Field id="lightLinked" type="checkbox" hidden="true" defaultValue="true"/>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <State id="colorMode">
@@ -295,6 +314,10 @@
                 <Description>Detected sensor types (DS18B20, BME280, etc.)</Description>
             </Field>
             <Field id="seenDynamicKeys" type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <State id="availability">
@@ -354,6 +377,10 @@
             </Field>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <State id="lastButton">
@@ -434,6 +461,10 @@
             </Field>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
+            <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
+            <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
+            <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
+            <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
         </ConfigUI>
         <States>
             <State id="direction">

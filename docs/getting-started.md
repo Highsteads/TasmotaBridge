@@ -34,7 +34,7 @@ On each Tasmota device, open its own web page by typing its network address into
 1. Choose **Configuration → Configure MQTT**.
 2. Set **Host** to the broker's network address, and **Port**, **User** and **Password** to match the broker.
 3. Give it a **Topic** — any short name that no other device uses, such as `kitchen_plug`. The device sends its messages under this name.
-4. Leave **Full Topic** as it is.
+4. Leave **Full Topic** as it is unless you have a reason to change it. The plugin reads whatever the device announces and follows it, though a changed one has not yet been tried on a real device.
 5. Click **Save**. The device restarts.
 
 ## 4. Check it works

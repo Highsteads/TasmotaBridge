@@ -15,6 +15,8 @@ The plugin looks at what each Tasmota device says it has, and picks the Indigo d
 
 Each device is named with the name Tasmota gives it, or its host name if it has none, and its line in Indigo's device list shows its network address and model.
 
+Each type below says whether it has been seen working. **Proven here** means I have used it on my own hardware. **Built from the documents, not yet proven** means it was written from Tasmota's own documents and passes the plugin's tests, but nobody has yet reported it working on a real device. When the plugin first makes a device of an unproven type, it says so in the Event Log and asks for a report on the [issues page](https://github.com/Highsteads/TasmotaBridge/issues).
+
 ## Readings every device type shows
 
 Every device type carries the same set of readings about the device itself. The table lists them with the names Indigo shows under the device's states.
@@ -35,6 +37,8 @@ Tasmota sends these every five minutes unless you have changed its **TelePeriod*
 
 For a plug, switch or relay board that switches something on and off, such as a Sonoff Basic.
 
+**Status:** built from the documents, not yet proven.
+
 You control it with Indigo's usual **Turn On**, **Turn Off** and **Toggle**, from the device list, a control page, a schedule, a trigger or an action group. Indigo shows the change as soon as the device reports it, whether Indigo, the device's own button or anything else switched it.
 
 It carries all the readings in the table above.
@@ -42,6 +46,8 @@ It carries all the readings in the table above.
 ## Tasmota Energy Plug
 
 For a plug or relay that also measures the power going through it, such as an Athom plug or a Sonoff POW. It switches exactly like a Tasmota Relay, and Indigo shows its power and energy alongside on and off.
+
+**Status:** proven here, on two single-relay Athom plugs.
 
 | State | What it means |
 |---|---|
@@ -59,6 +65,8 @@ It also carries all the readings in the first table.
 
 ## Boards with more than one relay
 
+**Status:** built from the documents, not yet proven.
+
 A board with several relays, such as a Sonoff 4CH, becomes one Indigo device per relay, each switched on its own. They are named with the device's name followed by **- Ch 1**, **- Ch 2** and so on.
 
 The first relay's device is a Tasmota Energy Plug if the board measures power, because Tasmota measures power for the whole board rather than for each relay. The others are always Tasmota Relays.
@@ -67,21 +75,36 @@ When the board goes offline, every one of its Indigo devices shows Offline toget
 
 ## Tasmota Light
 
-For a bulb, LED strip or dimmer. You switch it and set its brightness with Indigo's usual controls. To set a colour or a shade of white, use the **Set HSB Color** and **Set Colour Temperature** actions on the [Actions and triggers](actions-and-triggers.md) page.
+For a bulb, LED strip or dimmer. You switch it and set its brightness with Indigo's usual controls.
 
-The device's **Light Subtype** setting shows which kind of light Tasmota reported: 1 for a plain dimmer, 2 for adjustable white, 3 for colour, 4 for colour with white, and 5 for colour with both warm and cool white.
+**Status:** built from the documents, not yet proven.
+
+The device's **Light Subtype** setting shows which kind of light Tasmota reported: 1 for a plain dimmer, 2 for adjustable white, 3 for colour, 4 for colour with white, and 5 for colour with both warm and cool white. The plugin tells Indigo what each kind can do, so Indigo shows the right colour controls for it: a colour picker from 3 upwards, a white level for 2, 4 and 5, and a slider for the shade of white for 2 and 5.
+
+Indigo's colour controls, and its **Set Color Levels** action, work as you would expect:
+
+- **A colour** is sent to the light at its present brightness, so picking a colour does not make the light brighter or dimmer.
+- **A shade of white** goes to the light as Tasmota's colour temperature. The slider runs from 2000 K, the warmest Tasmota offers, to 6536 K, the coolest, or from 2632 K to 5000 K if the light is set to the narrower range with `SetOption82 1`.
+- **A white level** sets how bright the white is.
+- A light with colour and white shows one or the other, not both. So a white level above 0 switches it to white, and a colour with the white level at 0 switches it to colour. A light whose colour and white have been split with `SetOption37 128` takes both at once.
+
+Indigo's colour states, `redLevel`, `greenLevel`, `blueLevel`, `whiteLevel` and `whiteTemperature`, follow what the light reports back, so the colour picker shows the colour the light is really showing, however it was set. The colour levels show the colour at full strength, and brightness stays on the brightness slider.
+
+The **Set HSB Color** and **Set Colour Temperature** actions on the [Actions and triggers](actions-and-triggers.md) page still work too.
 
 | State | What it means |
 |---|---|
 | `colorMode` | What the light is showing: **rgb** for a colour, **ct** for adjustable white, **white** for the plain white of a colour-and-white light, or **dimmer** for a light with only brightness. |
 | `colorTemp` | The shade of white, in mireds — 153 is the coolest, bluest white and 500 the warmest. |
-| `hsbColor` | The last colour the light reported. |
+| `hsbColor` | The last colour the light reported, as Tasmota's hue, saturation and brightness, such as `30,100,50`. |
 
 It also carries all the readings in the first table.
 
 ## Tasmota Sensor
 
 For a device with no relay or light, only sensors — a temperature probe, or a sensor for temperature, humidity and air pressure.
+
+**Status:** built from the documents, not yet proven.
 
 You do not need to tell the plugin what sensors are attached. Every reading the device sends becomes a state on the Indigo device, named after the sensor and the reading, so a BME280 sensor gives `bme280Temperature`, `bme280Humidity` and `bme280Pressure`. A new reading appears the first time the device sends it. The device's **Sensors** setting lists the sensors it found when it created the device.
 
@@ -92,6 +115,8 @@ It also carries all the readings in the first table.
 ## Tasmota Button
 
 For a device that only has buttons, such as a wall switch set up with no relay. The plugin records each press, and the **Tasmota Button Pressed** trigger lets you act on it.
+
+**Status:** built from the documents, not yet proven.
 
 | State | What it means |
 |---|---|
@@ -107,6 +132,8 @@ The button has to be set to report its presses, with the Tasmota command `SetOpt
 
 For a blind, curtain or roller shutter. Indigo treats it like a dimmer, where 0% is fully closed and 100% fully open.
 
+**Status:** built from the documents, not yet proven.
+
 - **Turn On** opens it fully and **Turn Off** closes it fully.
 - The brightness slider moves it to that position.
 - The **Open Shutter**, **Close Shutter** and **Stop Shutter** actions do what they say.
@@ -116,3 +143,9 @@ For a blind, curtain or roller shutter. Indigo treats it like a dimmer, where 0%
 | `direction` | **opening**, **closing** or **stopped**. |
 
 It also carries all the readings in the first table.
+
+## A device with its own topic layout
+
+Tasmota lets you change a device's **Full Topic** and the three prefixes it puts in front of its messages. The plugin reads the layout each device announces and uses it for every command it sends and every report it listens for, so such a device works like any other. If the layout changes, the device announces the new one when it restarts, and the plugin follows it.
+
+**Status:** built from the documents, not yet proven. When the plugin first makes a device with a changed layout, it says so in the Event Log.

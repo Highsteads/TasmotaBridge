@@ -7,7 +7,7 @@ nav_order: 5
 
 ## Switching, dimming and moving
 
-Relays, energy plugs and lights answer Indigo's standard **Turn On**, **Turn Off** and **Toggle**, wherever you use them — a control page, a schedule, a trigger or an action group. Lights also answer **Set Brightness**, **Brighten By** and **Dim By**.
+Relays, energy plugs and lights answer Indigo's standard **Turn On**, **Turn Off** and **Toggle**, wherever you use them — a control page, a schedule, a trigger or an action group. Lights also answer **Set Brightness**, **Brighten By** and **Dim By**, and a light with colour or adjustable white answers Indigo's own colour controls and **Set Color Levels** too, as the [Your devices](devices.md) page explains.
 
 A shutter answers **Turn On** by opening fully, **Turn Off** by closing fully, and **Set Brightness**, **Brighten By** and **Dim By** by moving to that position, where 0% is closed and 100% open.
 

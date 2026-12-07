@@ -13,6 +13,8 @@ Indigo never talks to a Tasmota device directly for day-to-day work. Each device
 
 Each device's messages carry the **Topic** you gave it, so the plugin knows which device each one comes from. To switch a device, the plugin sends a command to the broker under that device's topic, and the broker passes it on.
 
+Tasmota builds the full name of each message from its **Full Topic** setting and three prefixes, `cmnd` for commands, `stat` for replies and `tele` for regular reports, so a plug with the topic `kitchen_plug` normally reports on `tele/kitchen_plug/STATE`. Anyone can change that layout, to `home/kitchen_plug/tele/` for instance. Each device says which layout it uses when it announces itself, and the plugin builds every command and listens on every report from that, not from the usual layout. This part was built from Tasmota's documents and has not yet been tried on a real device with a changed layout.
+
 If the connection to the broker drops, the plugin reconnects by itself and says so in the Event Log. A command sent while it is disconnected is not delivered, and the log says so.
 
 ## Finding devices
@@ -21,7 +23,7 @@ When a Tasmota device connects to the broker, it leaves two notes there describi
 
 The plugin waits until it has both notes before it decides what the device is, because the second note is the one that shows whether a plug measures power. It then creates the Indigo device in a folder called **Tasmota**, making the folder the first time. It only ever sets the folder when it creates a device, so once you move a device to a room folder it stays there.
 
-Each time the device connects again, the plugin updates its model, firmware version and network address from the new note, so the plugin always has the address it needs to open the device's web page or upgrade its firmware.
+Each time the device connects again, the plugin updates its model, firmware version, network address, topic and topic layout from the new note, so the plugin always has the address it needs to open the device's web page or upgrade its firmware.
 
 ## Knowing which device is which
 
