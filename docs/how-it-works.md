@@ -45,6 +45,8 @@ A device tells the broker in advance what to announce if it drops off the networ
 
 In the same way, a device whose words for on and off have been changed with `StateText1` and `StateText2` is still read correctly. Plain ON and OFF are always understood as well.
 
+**Built from the documents, not yet proven:** the online and offline words and the StateText words come from Tasmota's documents and its source, and no real device with other words has yet been seen working.
+
 As a backstop, the plugin checks every 30 seconds for any device it has not heard from in 10 minutes, and marks it Offline too. Both can run the **Tasmota Device Went Offline** trigger.
 
 ## Firmware

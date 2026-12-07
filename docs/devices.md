@@ -79,7 +79,7 @@ For a bulb, LED strip or dimmer. You switch it and set its brightness with Indig
 
 **Status:** built from the documents, not yet proven.
 
-The device's **Light Subtype** setting shows which kind of light Tasmota reported: 1 for a plain dimmer, 2 for adjustable white, 3 for colour, 4 for colour with white, and 5 for colour with both warm and cool white. The plugin tells Indigo what each kind can do, so Indigo shows the right colour controls for it: a colour picker from 3 upwards, a white level for 2, 4 and 5, and a slider for the shade of white for 2 and 5.
+The device's **Light Subtype** setting shows which kind of light Tasmota reported: 1 for a plain dimmer, 2 for adjustable white, 3 for colour, 4 for colour with white, and 5 for colour with both warm and cool white. For each half of a split light and each channel of a light run with `SetOption68 1`, it shows the subtype of that part instead: 3 for the colour half, 1 or 2 for the white half, and 1 for each channel. The plugin tells Indigo what each kind can do, so Indigo shows the right colour controls for it: a colour picker from 3 upwards, a white level for 2, 4 and 5, and a slider for the shade of white for 2 and 5.
 
 Indigo's colour controls, and its **Set Color Levels** action, work as you would expect:
 
@@ -94,7 +94,7 @@ Indigo's colour states, `redLevel`, `greenLevel`, `blueLevel`, `whiteLevel` and 
 
 **A light run as separate channels** with `SetOption68 1` becomes one Indigo dimmer per channel, named with the device's name followed by **- Channel 2**, **- Channel 3** and so on. Tasmota reports such a light channel by channel, with no colour, so the plugin offers no colour picker for it.
 
-**A light on a board that also has relays** is switched on its own channel, and each relay becomes a Tasmota Relay named with the device's name followed by **- Relay 1**, **- Relay 2** and so on. Before 0.9.0 the light was switched on the first channel, which on such a board belonged to a relay. A light made by an older version moves to its own channel the next time the device announces itself, but its relays and a split light's white half are only made when the plugin first finds the device, so delete the light and let the plugin make it again to get them.
+**A light on a board that also has relays** is switched on its own channel, and each relay becomes a Tasmota Relay named with the device's name followed by **- Relay 1**, **- Relay 2** and so on. Before 0.9.0 the light was switched on the first channel, which on such a board belonged to a relay. A light made by an older version moves to its own channel the next time the device announces itself, but its relays and a split light's white half are only made when the plugin first finds the device, so delete the light and let the plugin make it again to get them. Deleting a device also deletes every trigger that watches it, so note those first. On a board with a light and relays, delete the relays and any white half as well as the light: if you delete only the main device, the plugin makes a second copy of the siblings when it finds the board again. A device is never changed from one kind of light part to another, so if you change a board's layout, for instance by adding a relay before a split light, the plugin leaves the existing devices as they are, writes one warning in the Event Log naming each, and you delete them all and let it make them again.
 
 The **Set HSB Color** and **Set Colour Temperature** actions on the [Actions and triggers](actions-and-triggers.md) page still work too.
 

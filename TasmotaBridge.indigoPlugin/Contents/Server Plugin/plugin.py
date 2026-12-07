@@ -437,6 +437,27 @@ def light_layout(config):
     return [(lights[0], "whole", subtype)]
 
 
+def light_entry_for(config, props, suffix):
+    """The light_layout entry an existing light device still matches, or None.
+
+    A device never changes kind on rediscovery. One made by 0.9.0 carries its
+    lightPart and channel, and matches only the entry with both. One made
+    before that has neither and counts as a whole light, matching the first
+    entry when that is a whole light. suffix is the part of the address after
+    the MAC, or None for the bare-MAC device (the first light on the board)."""
+    layout = light_layout(config)
+    part = props.get("lightPart")
+    if not part:
+        return layout[0] if suffix is None and layout and layout[0][1] == "whole" else None
+    channel = _as_int(props.get("channel"), -1)
+    for i, entry in enumerate(layout):
+        if entry[1] != part or entry[0] != channel:
+            continue
+        if (suffix is None) == (i == 0) and (suffix is None or _as_int(suffix, -1) == entry[0]):
+            return entry
+    return None
+
+
 def light_dimmer_key(part, channel=None, light_subtype=None, linked=True):
     """The command, and the report key, for a light's brightness: Dimmer1
     and Dimmer2 for the halves of a split light, Channeln for a SetOption68
@@ -946,28 +967,33 @@ class Plugin(indigo.PluginBase):
         self.mqtt_connected = False
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
-        rc = reason_code if isinstance(reason_code, int) else getattr(reason_code, "value", 0)
-        if rc != 0:
-            self.logger.error(f"MQTT connect failed (reason_code={reason_code})")
-            return
-        self.mqtt_connected = True
-        self.logger.info(f"MQTT connected to {self.mqtt_host}:{self.mqtt_port}")
+        # paho 2.1 re-raises an exception from this callback, which would end
+        # the MQTT thread, so nothing here may escape.
+        try:
+            rc = reason_code if isinstance(reason_code, int) else getattr(reason_code, "value", 0)
+            if rc != 0:
+                self.logger.error(f"MQTT connect failed (reason_code={reason_code})")
+                return
+            self.mqtt_connected = True
+            self.logger.info(f"MQTT connected to {self.mqtt_host}:{self.mqtt_port}")
 
-        # Subscribe to the Tasmota universe.
-        subs = [
-            (f"{DISCOVERY_ROOT}/#", 0),     # discovery configs + sensors
-            (f"{PREFIX_TELE}/#", 0),        # STATE / SENSOR / LWT
-            (f"{PREFIX_STAT}/#", 0),        # RESULT / POWER (command responses)
-        ]
-        for topic, qos in subs:
-            client.subscribe(topic, qos)
-            self.logger.debug(f"MQTT subscribed: {topic}")
+            # Subscribe to the Tasmota universe.
+            subs = [
+                (f"{DISCOVERY_ROOT}/#", 0),     # discovery configs + sensors
+                (f"{PREFIX_TELE}/#", 0),        # STATE / SENSOR / LWT
+                (f"{PREFIX_STAT}/#", 0),        # RESULT / POWER (command responses)
+            ]
+            for topic, qos in subs:
+                client.subscribe(topic, qos)
+                self.logger.debug(f"MQTT subscribed: {topic}")
 
-        # A device with its own FullTopic or prefixes is not under tele/ or
-        # stat/, so it is listened to on its own topics. A new connection has
-        # none of the old subscriptions, so they are all made again.
-        self._rebuild_topic_routes()
-        self._sync_subscriptions(client, reset=True)
+            # A device with its own FullTopic or prefixes is not under tele/ or
+            # stat/, so it is listened to on its own topics. A new connection has
+            # none of the old subscriptions, so they are all made again.
+            self._rebuild_topic_routes()
+            self._sync_subscriptions(client, reset=True)
+        except Exception:
+            self.logger.exception("MQTT connect handling failed")
 
     # --------------------------------------------------------
     # Per-device topics (custom FullTopic and prefixes)
@@ -987,15 +1013,19 @@ class Plugin(indigo.PluginBase):
             # is not listened for, so its own subscriptions are dropped.
             if dev.id == exclude_id or not getattr(dev, "enabled", True):
                 continue
-            props = dev.pluginProps
-            mac = self._bare_mac(dev)
-            topic_name = props.get("topic", "") or ""
-            if not mac and not topic_name:
-                continue
-            owner = (mac, None) if mac else (None, topic_name)
-            bases = device_topic_bases(props)
-            for kind in ("stat", "tele"):
-                routes.setdefault(bases[kind], {}).setdefault(kind, owner)
+            try:
+                props = dev.pluginProps
+                mac = self._bare_mac(dev)
+                topic_name = props.get("topic", "") or ""
+                if not mac and not topic_name:
+                    continue
+                owner = (mac, None) if mac else (None, topic_name)
+                bases = device_topic_bases(props)
+                for kind in ("stat", "tele"):
+                    routes.setdefault(bases[kind], {}).setdefault(kind, owner)
+            except Exception as exc:
+                self._warn_once(f"route-{getattr(dev, 'id', '?')}-{exc}",
+                                f"Could not work out the topics of {getattr(dev, 'name', dev)}: {exc}")
         self.topic_routes = routes
 
     def _wanted_subscriptions(self):
@@ -1011,6 +1041,15 @@ class Plugin(indigo.PluginBase):
             wanted.add(f"{base}+")
         return wanted
 
+    def _warn_once(self, key, message):
+        """Log a warning the first time key is seen, so a fault repeated on
+        every connect does not fill the log."""
+        seen = self.__dict__.setdefault("_warned_keys", set())
+        if key in seen:
+            return
+        seen.add(key)
+        self.logger.warning(message)
+
     def _sync_subscriptions(self, client=None, reset=False):
         """Subscribe to any per-device topic filter not yet subscribed, and
         drop any no longer wanted."""
@@ -1022,11 +1061,17 @@ class Plugin(indigo.PluginBase):
             done = set() if reset else set(getattr(self, "extra_subscriptions", set()))
             wanted = self._wanted_subscriptions()
             for topic in sorted(wanted - done):
-                client.subscribe(topic, 0)
-                self.logger.debug(f"MQTT subscribed: {topic}")
+                try:
+                    client.subscribe(topic, 0)
+                    self.logger.debug(f"MQTT subscribed: {topic}")
+                except Exception as exc:
+                    self._warn_once(f"sub-{topic}-{exc}", f"Could not subscribe to {topic}: {exc}")
             for topic in sorted(done - wanted):
-                client.unsubscribe(topic)
-                self.logger.debug(f"MQTT unsubscribed: {topic}")
+                try:
+                    client.unsubscribe(topic)
+                    self.logger.debug(f"MQTT unsubscribed: {topic}")
+                except Exception as exc:
+                    self._warn_once(f"unsub-{topic}-{exc}", f"Could not unsubscribe from {topic}: {exc}")
             self.extra_subscriptions = wanted
 
     def _route_topic(self, topic):
@@ -1252,7 +1297,10 @@ class Plugin(indigo.PluginBase):
                 mac=mac, address=address, name=name, channel=ch,
                 type_id="tasmotaLight", config=config, sensors=sensors,
             )
+        owned = {ch for ch, _part, _subtype in layout}
         for ch in relay_channels_of(config):
+            if ch in owned:
+                continue   # the light's own channel: one device drives POWERn
             self._create_one_device(
                 mac=mac, address=f"{mac}-{ch}", name=f"{base_name} - Relay {ch}",
                 channel=ch, type_id="tasmotaRelay", config=config, sensors=sensors,
@@ -1277,7 +1325,9 @@ class Plugin(indigo.PluginBase):
             props["SupportsEnergyMeter"]         = True
             props["SupportsEnergyMeterCurPower"] = True
         if type_id == "tasmotaLight":
-            props.update(self._light_props(config, channel))
+            layout = light_layout(config)
+            entry  = next((e for e in layout if e[0] == _as_int(channel, -1)), None)
+            props.update(self._light_props(config, entry if channel else (layout[0] if layout else None)))
         if type_id == "tasmotaSensor" and sensors.get("sn"):
             props["sensorTypes"] = ", ".join(k for k in sensors["sn"].keys() if k != "Time")
 
@@ -1314,16 +1364,11 @@ class Plugin(indigo.PluginBase):
         self._sync_subscriptions()
 
     @staticmethod
-    def _light_props(config, channel=None):
+    def _light_props(config, entry):
         """A light's props from its discovery config: its POWER channel, which
         part of the light it is, its subtype, whether colour and white are
-        linked, and Indigo's colour props. channel picks the part of a split
-        light; None means the first. {} when the config has no such light."""
-        layout = light_layout(config)
-        if channel is None:
-            entry = layout[0] if layout else None
-        else:
-            entry = next((e for e in layout if e[0] == _as_int(channel, -1)), None)
+        linked, and Indigo's colour props. entry is the part's light_layout
+        entry (channel, part, subtype); {} when it is None."""
         if entry is None:
             return {}
         ch, part, subtype = entry
@@ -1332,6 +1377,18 @@ class Plugin(indigo.PluginBase):
                  "lightSubtype": str(subtype), "lightLinked": linked}
         props.update(light_capability_props(subtype, config.get("so"), linked))
         return props
+
+    def _warn_layout_changed(self, dev):
+        """One warning per device, per run, that its board's light layout no
+        longer matches it."""
+        warned = self.__dict__.setdefault("_layout_warned", set())
+        if dev.id in warned:
+            return
+        warned.add(dev.id)
+        self.logger.warning(
+            f"{dev.name}: the board's light layout has changed, so this device "
+            f"no longer matches it and has been left as it is. Delete it and "
+            f"its siblings and let the plugin make them again.")
 
     def _refresh_device_props(self, dev, config, sensors):
         """Update props from the latest discovery: model, firmware and IP, the
@@ -1352,10 +1409,16 @@ class Plugin(indigo.PluginBase):
         wanted.update(text_props(config))
         if dev.deviceTypeId == "tasmotaLight":
             # The bare-MAC light is the first light on the board; a MAC-N one
-            # is the light on channel N (the white half of a split light).
+            # is the light on channel N (the white half of a split light). A
+            # device never changes kind here: when the board's layout no
+            # longer has the part this device is, it is left as it is.
             address = props.get("address") or dev.address or ""
             suffix  = address.split("-", 1)[1] if "-" in address else None
-            wanted.update(self._light_props(config, suffix))
+            entry   = light_entry_for(config, props, suffix)
+            if entry is None:
+                self._warn_layout_changed(dev)
+            else:
+                wanted.update(self._light_props(config, entry))
         changed = False
         for key, val in wanted.items():
             if not same_prop(key, props.get(key), val):

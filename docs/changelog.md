@@ -19,8 +19,8 @@ A feature release, found by comparing this plugin with Home Assistant's Tasmota 
 - When the plugin first makes a device of a kind nobody has yet reported working, it says so in the Event Log and asks for a report.
 - A device whose words for on and off have been changed with `StateText1` and `StateText2` is read correctly. Before, anything but ON read as off.
 - A device built with other words for online and offline is understood, and an empty announcement, which clears an old one from the broker, no longer marks a device Offline.
-- A light on a board that also has relays is switched on its own channel, and the relays get devices of their own. Before, switching the light switched the first relay.
-- A light whose colour and white have been split with `SetOption37 128` becomes two Indigo devices, one for the colour and one for the white. Before, switching the white off could show the whole light as off.
+- A light on a board that also has relays is switched on its own channel, and the relays get devices of their own. Before, switching the light switched the first relay. This applies to new devices only: a light that already exists is moved to its own channel, but it is not given relays, so delete it and its siblings and let the plugin make them again to get them. Deleting a device also deletes the triggers watching it, and deleting only the main device makes the plugin create a second copy of its siblings, so delete the siblings too.
+- A light whose colour and white have been split with `SetOption37 128` becomes two Indigo devices, one for the colour and one for the white. Before, switching the white off could show the whole light as off. This too applies to new devices only: an existing light is not given a white half on upgrade.
 - A device whose Topic contains a `/` is heard, and so is a device made by hand with only a topic, whatever its layout.
 - A light whose colour and white have been split keeps its colour when its white is up, where before the colour read as off.
 - A device set with `SetOption4 1` or `SetOption90 1`, which reports a switch as `{"POWER":"ON"}`, is read correctly. Before, it read as off.
