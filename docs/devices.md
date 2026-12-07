@@ -23,7 +23,7 @@ Every device type carries the same set of readings about the device itself. The 
 
 | State | What it means |
 |---|---|
-| `availability` | **Online** or **Offline** — whether the device is connected to the broker. It turns to Offline when the device says it has gone, or when the plugin has heard nothing from it for 10 minutes. |
+| `availability` | **Online** or **Offline** — whether the device is connected to the broker. It turns to Offline when the device says it has gone, or when the plugin has heard nothing from it for 10 minutes. A device built to announce itself in other words still shows Online or Offline here. |
 | `rssi` | How strong the device's Wi-Fi signal is, as Tasmota gives it, from 0 to 100. Higher is better. |
 | `signal` | The same Wi-Fi signal in the units radio people use, dBm, such as -60. Nearer to zero is better. |
 | `uptime` | How long the device has been running since it last started. |
@@ -86,9 +86,15 @@ Indigo's colour controls, and its **Set Color Levels** action, work as you would
 - **A colour** is sent to the light at its present brightness, so picking a colour does not make the light brighter or dimmer.
 - **A shade of white** goes to the light as Tasmota's colour temperature. The slider runs from 2000 K, the warmest Tasmota offers, to 6536 K, the coolest, or from 2632 K to 5000 K if the light is set to the narrower range with `SetOption82 1`.
 - **A white level** sets how bright the white is.
-- A light with colour and white shows one or the other, not both. So a white level above 0 switches it to white, and a colour with the white level at 0 switches it to colour. A light whose colour and white have been split with `SetOption37 128` takes both at once.
+- A light with colour and white shows one or the other, not both. So a white level above 0 switches it to white, and a colour with the white level at 0 switches it to colour.
 
 Indigo's colour states, `redLevel`, `greenLevel`, `blueLevel`, `whiteLevel` and `whiteTemperature`, follow what the light reports back, so the colour picker shows the colour the light is really showing, however it was set. The colour levels show the colour at full strength, and brightness stays on the brightness slider.
+
+**A light whose colour and white have been split** with `SetOption37 128` becomes two Indigo devices, as Tasmota itself treats it: the light's own name for the colour, and the name followed by **- White** for the white. Each has its own on and off and its own brightness, so the white can stay on while the colour is off.
+
+**A light run as separate channels** with `SetOption68 1` becomes one Indigo dimmer per channel, named with the device's name followed by **- Channel 2**, **- Channel 3** and so on. Tasmota reports such a light channel by channel, with no colour, so the plugin offers no colour picker for it.
+
+**A light on a board that also has relays** is switched on its own channel, and each relay becomes a Tasmota Relay named with the device's name followed by **- Relay 1**, **- Relay 2** and so on. Before 0.8.1 the light was switched on the first channel, which on such a board belonged to a relay. A light made by an older version moves to its own channel the next time the device announces itself, but its relays and a split light's white half are only made when the plugin first finds the device, so delete the light and let the plugin make it again to get them.
 
 The **Set HSB Color** and **Set Colour Temperature** actions on the [Actions and triggers](actions-and-triggers.md) page still work too.
 
@@ -149,3 +155,7 @@ It also carries all the readings in the first table.
 Tasmota lets you change a device's **Full Topic** and the three prefixes it puts in front of its messages. The plugin reads the layout each device announces and uses it for every command it sends and every report it listens for, so such a device works like any other. If the layout changes, the device announces the new one when it restarts, and the plugin follows it.
 
 **Status:** built from the documents, not yet proven. When the plugin first makes a device with a changed layout, it says so in the Event Log.
+
+The plugin follows a new layout whether or not it is set to create devices by itself. That setting only decides whether it makes new ones.
+
+**A known limit:** an ESP32 connected by Ethernet announces its Ethernet host name, but Tasmota puts its Wi-Fi host name in its topics. So a Full Topic that uses `%hostname%` will not work on such a device. Use `%topic%` in its Full Topic instead.

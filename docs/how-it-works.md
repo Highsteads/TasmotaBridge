@@ -41,7 +41,9 @@ Tasmota supports a great many sensors, and new ones appear all the time. Rather 
 
 ## Noticing a device has gone
 
-A device tells the broker in advance what to announce if it drops off the network — Tasmota sets this up by itself. When that announcement arrives, every Indigo device belonging to that Tasmota device shows **Offline**.
+A device tells the broker in advance what to announce if it drops off the network — Tasmota sets this up by itself. When that announcement arrives, every Indigo device belonging to that Tasmota device shows **Offline**. The plugin learns the words each device uses for online and offline when the device announces itself, so a device built with other words is still understood. An announcement in neither word, such as the empty one that clears an old message from the broker, changes nothing.
+
+In the same way, a device whose words for on and off have been changed with `StateText1` and `StateText2` is still read correctly. Plain ON and OFF are always understood as well.
 
 As a backstop, the plugin checks every 30 seconds for any device it has not heard from in 10 minutes, and marks it Offline too. Both can run the **Tasmota Device Went Offline** trigger.
 

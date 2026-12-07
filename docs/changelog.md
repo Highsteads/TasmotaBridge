@@ -17,8 +17,19 @@ Two things a first user would have hit straight away, both found by comparing th
 - On a board with two relays that measures power, the power readings always reach the first relay's device. Before, they could land on the second, which has nowhere to put them.
 - A light's reply that comes on its own command topic, as it does with `SetOption4 1`, is read like any other.
 - When the plugin first makes a device of a kind nobody has yet reported working, it says so in the Event Log and asks for a report.
+- A device whose words for on and off have been changed with `StateText1` and `StateText2` is read correctly. Before, anything but ON read as off.
+- A device built with other words for online and offline is understood, and an empty announcement, which clears an old one from the broker, no longer marks a device Offline.
+- A light on a board that also has relays is switched on its own channel, and the relays get devices of their own. Before, switching the light switched the first relay.
+- A light whose colour and white have been split with `SetOption37 128` becomes two Indigo devices, one for the colour and one for the white. Before, switching the white off could show the whole light as off.
+- A device whose Topic contains a `/` is heard, and so is a device made by hand with only a topic, whatever its layout.
+- A light whose colour and white have been split keeps its colour when its white is up, where before the colour read as off.
+- A device set with `SetOption4 1` or `SetOption90 1`, which reports a switch as `{"POWER":"ON"}`, is read correctly. Before, it read as off.
+- A new layout is followed even when the plugin is set not to create devices by itself.
+- A device that is disabled or deleted is no longer listened for.
+- A light run as separate channels with `SetOption68 1` becomes one dimmer per channel, with no colour picker that would never change.
+- The plugin no longer rewrites a device's settings each time the device announces itself, when nothing has changed.
 
-Both main changes were built from Tasmota's documents and have not yet been tried on a real light or a device with a changed layout.
+All of these were built from Tasmota's documents and have not yet been tried on a real light, a board with a light and relays, or a device with a changed layout or changed words.
 
 ## 0.8.0 — 27 September 2026
 

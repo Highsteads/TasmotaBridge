@@ -55,13 +55,17 @@ The [full guide](https://highsteads.github.io/TasmotaBridge/) goes through each 
 
 ## What's new
 
-**v0.8.1** — Indigo's own colour controls now set a Tasmota light's colour and shade of white, and the colour picker shows the colour the light reports. A device whose **Full Topic** or prefixes have been changed now works, where before it was never heard and could not be switched. Both were built from Tasmota's documents and have not yet been tried on a real light or device.
+**v0.8.1** — Indigo's own colour controls now set a Tasmota light's colour and shade of white, and the colour picker shows the colour the light reports. A device whose **Full Topic** or prefixes have been changed now works, where before it was never heard and could not be switched. A light on a board with relays is switched on its own channel, a split colour-and-white light becomes two devices, and a device's own words for on, off, online and offline are understood. Replies in `SetOption4` and `SetOption90` form are read, and a light run as separate channels becomes one dimmer per channel. All of it was built from Tasmota's documents and has not yet been tried on a real device.
 
 **v0.8.0** — Button presses, **Request Status Update**, the colour mode of a light and every **Log Level** choice now work, a change to any broker setting reconnects straight away, and each kind of ESP32 chip gets its own firmware. A setting that never did anything has gone.
 
 **v0.7.9** — The list of which device types are relays is written once inside the plugin, with a check that it agrees with the device definitions. The example addresses in the device settings help are now made-up values. Nothing about how the plugin behaves has changed.
 
 Every version is listed in the [version history](https://highsteads.github.io/TasmotaBridge/changelog.html).
+
+## Acknowledgements
+
+The way the plugin sends several Tasmota commands as one `Backlog`, the colour temperature ranges and the `=` that keeps a split light's white alone follow Home Assistant's [hatasmota](https://github.com/emontnemery/hatasmota), MIT licence, Copyright (c) 2020 Erik Montnemery.
 
 ## Authors & licence
 

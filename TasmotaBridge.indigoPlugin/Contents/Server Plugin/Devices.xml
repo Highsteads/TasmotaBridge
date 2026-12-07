@@ -44,6 +44,12 @@
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <State id="availability">
@@ -120,6 +126,12 @@
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <!-- Indigo natively shows curEnergyLevel + accumEnergyTotal on energy devices.
@@ -232,12 +244,22 @@
             <Field id="WhiteTemperatureMax" type="textfield" hidden="true" defaultValue="6536"/>
             <!-- False when SetOption37 128 splits colour and white (discovery lk 0) -->
             <Field id="lightLinked" type="checkbox" hidden="true" defaultValue="true"/>
+            <!-- Which POWER channel drives this light (discovery "rl"), and which part of a
+                 split light it is: whole, rgb (POWERn/Dimmer1) or white (POWERn+1/Dimmer2) -->
+            <Field id="channel"          type="textfield" hidden="true" defaultValue="1"/>
+            <Field id="lightPart"        type="textfield" hidden="true" defaultValue="whole"/>
             <Field id="chip"             type="textfield" hidden="true" defaultValue=""/>
             <Field id="seenDynamicKeys"  type="textfield" hidden="true" defaultValue=""/>
             <!-- Topic layout from discovery (ft, tp, hn), so a custom FullTopic works after a restart -->
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <State id="colorMode">
@@ -318,6 +340,12 @@
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <State id="availability">
@@ -381,6 +409,12 @@
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <State id="lastButton">
@@ -465,6 +499,12 @@
             <Field id="fullTopic"        type="textfield" hidden="true" defaultValue=""/>
             <Field id="topicPrefixes"    type="textfield" hidden="true" defaultValue=""/>
             <Field id="hostname"         type="textfield" hidden="true" defaultValue=""/>
+            <!-- The words the device uses for off/on (StateText1-2, discovery "state")
+                 and for its LWT (discovery "ofln"/"onln") -->
+            <Field id="stateOff"         type="textfield" hidden="true" defaultValue="OFF"/>
+            <Field id="stateOn"          type="textfield" hidden="true" defaultValue="ON"/>
+            <Field id="lwtOffline"       type="textfield" hidden="true" defaultValue="Offline"/>
+            <Field id="lwtOnline"        type="textfield" hidden="true" defaultValue="Online"/>
         </ConfigUI>
         <States>
             <State id="direction">
